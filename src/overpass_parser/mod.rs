@@ -35,8 +35,7 @@ mod tests {
         },
     };
     use pretty_assertions::assert_eq;
-
-    // TODO other tests
+    use regex::Regex;
 
     #[test]
     fn test_to_sql() {
@@ -345,9 +344,9 @@ _k AS (
                     relation_by_geom.*
                 FROM
                     relation_by_geom
-                    JOIN _input AS bn ON _.osm_type = 'n' AND (
-                    bn.osm_type = 'w' AND array[bn.id] <@ relation_by_geom.nodes OR
-                    bn.osm_type = 'r' AND array[bn.id] <@ osm_base_idx_nodes_members(relation_by_geom.members, 'n')
+                    JOIN _input AS bn ON bn.osm_type = 'n' AND (
+                    relation_by_geom.osm_type = 'w' AND array[bn.id] <@ relation_by_geom.nodes OR
+                    relation_by_geom.osm_type = 'r' AND array[bn.id] <@ osm_base_idx_nodes_members(relation_by_geom.members, 'n')
                 )
                 WHERE
                     relation_by_geom.osm_type = 'r' AND
@@ -436,7 +435,6 @@ _999 AS (
         JOIN LATERAL jsonb_to_recordset(r.members) AS m(type text, ref bigint, role text) ON m.type = node_by_geom.osm_type AND m.ref = node_by_geom.id
     WHERE
         node_by_geom.osm_type = 'n' AND
-        (node_by_geom.tags?'highway' AND node_by_geom.tags->>'highway' = 'bus_stop') AND
         true
 ),
 _out_999 AS (
