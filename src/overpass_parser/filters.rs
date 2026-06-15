@@ -5,6 +5,7 @@ use regex::Regex;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
+use crate::overpass_parser::selectors::Selector;
 use crate::sql_dialect::sql_dialect::SqlDialect;
 
 use super::{Rule, subrequest::SubrequestJoin};
@@ -23,6 +24,7 @@ pub struct FilterAround {
 pub struct Recurse {
     pub recurse_type: Box<str>,
     pub set: Option<Box<str>>,
+    pub role: Option<Box<str>>,
 }
 
 #[derive(Derivative)]
@@ -129,6 +131,10 @@ impl Filter {
                             }
                             Rule::ID => {
                                 recurse.set = Some(recurse_inner.as_str().into());
+                            }
+                            Rule::key => {
+                                recurse.role =
+                                    Some(Selector::unquote(recurse_inner.as_str()).into());
                             }
                             _ => {
                                 return Err(pest::error::Error::new_from_span(
@@ -265,33 +271,71 @@ FROM
         }
     }
 
-    fn recurse_clause(recurse: &str, set: &str, default_set: &str) -> String {
-        match recurse {
+    fn role_sql(
+        sql_dialect: &(dyn SqlDialect + Send + Sync),
+        role: Option<&str>,
+        set: &str,
+    ) -> String {
+        let mut role_sql = "".to_string();
+        if role.is_some() {
+            let role = role.unwrap();
+            if !role.is_empty() {
+                role_sql = format!(
+                    " AND jsonb_build_array(jsonb_build_object('type', {set}.osm_type, 'ref', {set}.id, {}, {role})) <@ {set}.members",
+                    sql_dialect.escape_literal(role)
+                );
+            }
+        }
+        role_sql
+    }
+
+    fn recurse_clause(
+        sql_dialect: &(dyn SqlDialect + Send + Sync),
+        recurse_type: &str,
+        role: Option<&str>,
+        set: &str,
+        default_set: &str,
+    ) -> String {
+        match recurse_type {
             // forward from ways: select nodes that are members of ways in the input set
             "w" => format!(
                 "JOIN _{default_set} AS w ON w.osm_type = 'w' AND {set}.osm_type = 'n' AND array[{set}.id] <@ w.nodes"
             ),
             // forward from relations: select elements that are members of relations in the input set
-                "r" => format!(
-                "JOIN _{default_set} AS r ON r.osm_type = 'r'
-    JOIN LATERAL jsonb_to_recordset(r.members) AS m(type text, ref bigint, role text) ON m.type = {set}.osm_type AND m.ref = {set}.id"
-            ),
+            "r" => {
+                let mut role_sql = "".to_string();
+                if role.is_some() {
+                    let role = role.unwrap();
+                    if !role.is_empty() {
+                        role_sql = format!(" AND m.role = {}", sql_dialect.escape_literal(role));
+                    }
+                }
+                format!(
+                    "JOIN _{default_set} AS r ON r.osm_type = 'r'
+    JOIN LATERAL jsonb_to_recordset(r.members) AS m(type text, ref bigint, role text) ON m.type = {set}.osm_type AND m.ref = {set}.id{role_sql}"
+                )
+            }
             // backward from nodes: select ways/relations that contain nodes from the input set
             "bn" => format!(
                 "JOIN _{default_set} AS bn ON bn.osm_type = 'n' AND (
     {set}.osm_type = 'w' AND array[bn.id] <@ {set}.nodes OR
-    {set}.osm_type = 'r' AND array[bn.id] <@ osm_base_idx_nodes_members({set}.members, 'n')
-)"
+    {set}.osm_type = 'r' AND array[bn.id] <@ osm_base_idx_nodes_members({set}.members, 'n'){}
+)",
+                Self::role_sql(sql_dialect, role, set)
             ),
             // backward from ways: select relations that contain ways from the input set
             "bw" => format!(
-                "JOIN _{default_set} AS bw ON {set}.osm_type = 'w' AND bw.osm_type = 'r' AND array[bw.id] <@ osm_base_idx_nodes_members({set}.members, 'w')"
+                "JOIN _{default_set} AS bw ON {set}.osm_type = 'w' AND bw.osm_type = 'r' AND array[bw.id] <@ osm_base_idx_nodes_members({set}.members, 'w'){}",
+                Self::role_sql(sql_dialect, role, set)
             ),
             // backward from relations: select relations that contain relations from the input set
-            "br" => format!(
-                "JOIN _{default_set} AS br ON {set}.osm_type = 'r' AND br.osm_type = 'r' AND array[br.id] <@ osm_base_idx_nodes_members({set}.members, 'r')"
-            ),
-            _ => panic!("Invalid or Not Implemented recurse type: {recurse}"),
+            "br" => {
+                format!(
+                    "JOIN _{default_set} AS br ON {set}.osm_type = 'r' AND br.osm_type = 'r' AND array[br.id] <@ osm_base_idx_nodes_members({set}.members, 'r'){}",
+                    Self::role_sql(sql_dialect, role, set)
+                )
+            }
+            _ => panic!("Invalid or Not Implemented recurse type: {recurse_type}"),
         }
     }
 
@@ -342,7 +386,9 @@ FROM
                 precompute_set: None,
                 precompute: None,
                 from: Some(Self::recurse_clause(
+                    sql_dialect,
                     &recurse.recurse_type,
+                    recurse.role.as_deref(),
                     set,
                     recurse.set.as_deref().unwrap_or(default_set),
                 )),
@@ -538,6 +584,17 @@ mod tests {
     _.osm_type = 'r' AND array[bn.id] <@ osm_base_idx_nodes_members(_.members, 'n')
 )",
             parse("(bn)").to_sql(d, "_", "d", "9999").1.from.unwrap()
+        );
+        assert_eq!(
+            "JOIN _d AS bn ON bn.osm_type = 'n' AND (
+    _.osm_type = 'w' AND array[bn.id] <@ _.nodes OR
+    _.osm_type = 'r' AND array[bn.id] <@ osm_base_idx_nodes_members(_.members, 'n') AND jsonb_build_array(jsonb_build_object('type', _.osm_type, 'ref', _.id, 'foo', foo)) <@ _.members
+)",
+            parse("(bn:'foo')")
+                .to_sql(d, "_", "d", "9999")
+                .1
+                .from
+                .unwrap()
         );
 
         println!(
