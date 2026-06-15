@@ -57,7 +57,8 @@ convert = { "convert" ~ object_type ~ convert_tag_item ~ ("," ~ convert_tag_item
 
 query_object = { object_type ~ DOT_ID? ~ ( selector | filter )* ~ asignation? }
 query_recurse = { DOT_ID? ~ ( "<" | "<<" | ">" | ">>" ) ~ asignation? }
-query_union = { "(" ~ (query_sequence ~ ";" )+ ~ ")" ~ asignation? }
+query_difference = { "-" }
+query_union = { "(" ~ (query_sequence ~ ";" ) ~ ( query_difference? ~ query_sequence ~ ";" )* ~ ")" ~ asignation? }
 query_foreach = { "foreach" ~ DOT_ID? ~ asignation? ~ "(" ~ subrequest ~ ")" }
 query_sequence = { query_object | query_recurse | query_union | query_foreach | convert }
 

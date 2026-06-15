@@ -14,26 +14,48 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
+#[derive(Debug, Clone)]
+pub enum Operation {
+    Union,
+    Difference,
+}
+
+impl Operation {
+    pub const fn as_sql(&self) -> &'static str {
+        match self {
+            Operation::Union => "UNION",
+            Operation::Difference => "EXCEPT",
+        }
+    }
+}
+
 #[derive(Derivative)]
 #[derivative(Default)]
 #[derive(Debug, Clone)]
 pub struct QueryUnion {
-    pub queries: Vec<Box<QueryType>>,
+    pub queries: Vec<Box<(Operation, QueryType)>>,
     pub asignation: Option<Box<str>>,
 }
 
 impl Query for QueryUnion {
     fn from_pest(pair: Pair<Rule>) -> Result<Box<Self>, pest::error::Error<Rule>> {
         let mut query_union = QueryUnion::default();
+        let mut operation = Operation::Union;
         for inner_pair in pair.into_inner() {
             match inner_pair.as_rule() {
                 Rule::query_sequence => {
                     for query in inner_pair.into_inner() {
                         match QueryType::from_pest(query) {
-                            Ok(query_type) => query_union.queries.push(query_type),
+                            Ok(query_type) => query_union
+                                .queries
+                                .push(Box::new((operation.clone(), *query_type))),
                             Err(e) => return Err(e),
                         }
                     }
+                    operation = Operation::Union;
+                }
+                Rule::query_difference => {
+                    operation = Operation::Difference;
                 }
                 Rule::asignation => {
                     query_union.asignation = Some(
@@ -63,14 +85,16 @@ impl Query for QueryUnion {
         let replace = Regex::new(r"^").unwrap();
 
         let mut clauses = Vec::new();
-        self.queries.iter().for_each(|query| {
-            let sjs = query.to_sql(sql_dialect, srid, previous_default_set.as_str());
+        self.queries.iter().enumerate().for_each(|(index, query)| {
+            let sjs = query
+                .1
+                .to_sql(sql_dialect, srid, previous_default_set.as_str());
             sjs.iter().for_each(|sj| {
                 precomputed.extend(sj.precompute.clone().unwrap_or_default());
                 let set = match sj
                     .precompute_set
                     .clone()
-                    .or(query.asignation().map(|a| a.to_string()))
+                    .or(query.1.asignation().map(|a| a.to_string()))
                 {
                     Some(asignation) => asignation.to_string(),
                     None => {
@@ -81,7 +105,15 @@ impl Query for QueryUnion {
                 if sj.precompute_set.is_some() {
                     ret.push(sj.clone());
                 } else {
-                    clauses.push((set, sj.clauses.clone()));
+                    clauses.push((
+                        set,
+                        if index == 0 {
+                            None
+                        } else {
+                            Some(query.0.clone())
+                        },
+                        sj.clauses.clone(),
+                    ));
                 }
             })
         });
@@ -89,15 +121,26 @@ impl Query for QueryUnion {
         if !clauses.is_empty() {
             let with = clauses
                 .iter()
-                .map(|(set, sql)| format!("_{set} AS (\n{}\n)", replace.replace_all(sql, "")))
+                .map(|(set, _operation, sql)| {
+                    format!("_{set} AS (\n{}\n)", replace.replace_all(sql, ""))
+                })
                 .collect::<Vec<String>>()
                 .join(",\n");
 
             let asignations = clauses
                 .iter()
-                .map(|(set, _sql)| format!("(SELECT * FROM _{set})"))
+                .map(|(set, operation, _sql)| {
+                    format!(
+                        "{}(SELECT * FROM _{set})",
+                        if operation.is_some() {
+                            format!("{}\n    ", operation.as_ref().unwrap().as_sql())
+                        } else {
+                            "".to_string()
+                        }
+                    )
+                })
                 .collect::<Vec<String>>()
-                .join(" UNION\n    ");
+                .join("\n    ");
 
             ret.push(SubrequestJoin {
                 precompute_set: None,
@@ -173,12 +216,13 @@ WHERE
 SELECT DISTINCT ON(osm_type, id)
     *
 FROM (
-    (SELECT * FROM _a) UNION
+    (SELECT * FROM _a)
+    EXCEPT
     (SELECT * FROM _b)
 ) AS t
 ORDER BY
     osm_type, id",
-            parse("(node->.a;way->.b;);").to_sql(d, "9999", "_")[0].clauses
+            parse("(node->.a; - way->.b;);").to_sql(d, "9999", "_")[0].clauses
         )
     }
 }

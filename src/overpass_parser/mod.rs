@@ -103,7 +103,8 @@ _k AS (
     SELECT DISTINCT ON(osm_type, id)
         *
     FROM (
-        (SELECT * FROM _x) UNION
+        (SELECT * FROM _x)
+        UNION
         (SELECT * FROM _z)
     ) AS t
     ORDER BY
@@ -228,7 +229,8 @@ _k AS (
     SELECT DISTINCT ON(osm_type, id)
         *
     FROM (
-        (SELECT * FROM _x) UNION
+        (SELECT * FROM _x)
+        UNION
         (SELECT * FROM _z)
     ) AS t
     ORDER BY
