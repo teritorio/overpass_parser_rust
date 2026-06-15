@@ -163,6 +163,7 @@ impl Query for QueryConvert {
             ("changeset", "changeset".to_string()),
             ("user", "user".to_string()),
             ("uid", "uid".to_string()),
+            ("geom", "geom".to_string()),
         ]);
         for convert in &self.converts {
             if let Some(source) = &convert.source {
@@ -187,12 +188,15 @@ impl Query for QueryConvert {
             }
         }
 
-        let mut geom = "geom".to_string();
         if !metadata["lon"].is_empty() && !metadata["lat"].is_empty() {
-            geom = format!(
+            let geom_sql = format!(
                 "ST_SetSRID(ST_MakePoint({}, {}), {})",
                 metadata["lon"], metadata["lat"], srid
             );
+            metadata
+                .entry("geom")
+                .and_modify(|v| *v = geom_sql.clone())
+                .or_insert(geom_sql);
         }
 
         let mut metadata_sql_parts = metadata
@@ -207,7 +211,7 @@ impl Query for QueryConvert {
             precompute: None,
             from: None,
             clauses: format!(
-                "SELECT\n    {keys} AS tags,\n    {metadata_sql},\n    nodes,\n    members,\n    {geom} AS geom\nFROM\n    _{default_set}"
+                "SELECT\n    {keys} AS tags,\n    {metadata_sql},\n    nodes,\n    members\nFROM\n    _{default_set}"
             ),
         }]
     }
@@ -248,6 +252,7 @@ mod tests {
         assert_eq!(
             "SELECT
     tags - 'highway' || jsonb_build_object('osm_type', osm_type) AS tags,
+    ST_SetSRID(ST_MakePoint(ST_Y(ST_PointOnSurface(geom)), ST_X(ST_PointOnSurface(geom))), 9999) AS geom,
     changeset AS changeset,
     created AS created,
     id AS id,
@@ -256,8 +261,7 @@ mod tests {
     user AS user,
     version AS version,
     nodes,
-    members,
-    ST_SetSRID(ST_MakePoint(ST_Y(ST_PointOnSurface(geom)), ST_X(ST_PointOnSurface(geom))), 9999) AS geom
+    members
 FROM
     _input",
             parse(

@@ -357,14 +357,14 @@ _k AS (
                     tags - 'highway' || jsonb_build_object('osm_type', osm_type) || jsonb_build_object('route_ref', (SELECT string_agg(tags ->> 'ref', ',') FROM _r)) AS tags,
                     changeset AS changeset,
                     created AS created,
+                    geom AS geom,
                     id AS id,
                     osm_type AS osm_type,
                     uid AS uid,
                     user AS user,
                     version AS version,
                     nodes,
-                    members,
-                    geom AS geom
+                    members
                 FROM
                     _k
             )

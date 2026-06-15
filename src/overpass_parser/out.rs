@@ -132,8 +132,10 @@ FROM {st_dump_points}(geom))",
 ']]', '}]')::json"
                 )
             };
+
             format!(
                 "{a}{w}
+        ELSE {st_asgeojson}::jsonb
     END"
             )
         } else {
@@ -211,6 +213,7 @@ _out_a AS (
         END,
         'geometry', CASE osm_type
             WHEN 'w' THEN (SELECT jsonb_agg(jsonb_build_object('lon', ST_X(ST_Transform(geom, 4326))::numeric, 'lat', ST_Y(ST_Transform(geom, 4326))::numeric)) FROM ST_DumpPoints(geom))
+            ELSE ST_AsGeoJSON(ST_Transform(geom, 4326), 7)::jsonb
         END,
         'nodes', nodes,
         'members', members,
@@ -244,6 +247,7 @@ _out_b AS (
         END,
         'geometry', CASE osm_type
             WHEN 'w' THEN (SELECT jsonb_agg(jsonb_build_object('lon', ST_X(ST_Transform(geom, 4326))::numeric, 'lat', ST_Y(ST_Transform(geom, 4326))::numeric)) FROM ST_DumpPoints(geom))
+            ELSE ST_AsGeoJSON(ST_Transform(geom, 4326), 7)::jsonb
         END,
         'nodes', nodes,
         'members', members,

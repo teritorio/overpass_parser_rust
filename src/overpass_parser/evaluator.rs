@@ -10,9 +10,14 @@ use super::Rule;
 #[derive(Debug, Clone)]
 pub struct Evaluator {
     pub fn_call: Option<Box<str>>,
-    pub agg_set_call: Option<Box<str>>,
+
+    pub agg_set: Option<Box<str>>,
+    pub fn_agg_call: Option<Box<str>>,
+
     pub param: Option<Box<Evaluator>>,
+
     pub tag_call: Option<Box<str>>,
+
     pub static_value: Option<Box<str>>,
 }
 
@@ -41,22 +46,32 @@ impl Evaluator {
                     );
                     evaluator.tag_call = Some(tag.into());
                 }
-                Rule::eval_agg_set => {
-                    evaluator.agg_set_call = Some(
-                        inner_pair
-                            .clone()
-                            .into_inner()
-                            .find(|p| p.as_rule() == Rule::ID)
-                            .map(|p| p.as_str())
-                            .unwrap()
-                            .into(),
-                    );
-                    evaluator.param = Some(Box::new(Evaluator::from_pest(
-                        inner_pair
-                            .into_inner()
-                            .find(|p| p.as_rule() == Rule::eval)
-                            .unwrap(),
-                    )?));
+                Rule::eval_agg => {
+                    for inner_pair in inner_pair.into_inner() {
+                        match inner_pair.as_rule() {
+                            Rule::ID => {
+                                evaluator.agg_set = Some(inner_pair.as_str().into());
+                            }
+                            Rule::eval_agg_fn => {
+                                evaluator.fn_agg_call =
+                                    Some(inner_pair.as_str().to_string().into());
+                            }
+                            Rule::eval => {
+                                evaluator.param = Some(Box::new(Evaluator::from_pest(inner_pair)?));
+                            }
+                            _ => {
+                                return Err(pest::error::Error::new_from_span(
+                                    pest::error::ErrorVariant::CustomError {
+                                        message: format!(
+                                            "Invalid rule {:?} for eval_agg",
+                                            inner_pair.as_rule()
+                                        ),
+                                    },
+                                    inner_pair.as_span(),
+                                ));
+                            }
+                        }
+                    }
                 }
                 Rule::STRING => {
                     evaluator.static_value = Some(inner_pair.as_str().to_string().into());
@@ -105,15 +120,29 @@ impl Evaluator {
                 "tags ->> {}",
                 sql_dialect.escape_literal(self.tag_call.as_ref().unwrap())
             )
-        } else if self.agg_set_call.is_some() {
-            format!(
-                "(SELECT string_agg({}, ',') FROM _{})",
-                self.param
-                    .as_ref()
-                    .unwrap()
-                    .to_sql(sql_dialect, _srid, _default_set),
-                self.agg_set_call.as_ref().unwrap()
-            )
+        } else if self.fn_agg_call.is_some() && self.param.is_some() {
+            let eval_agg_fn = &**self.fn_agg_call.as_ref().unwrap();
+            if eval_agg_fn == "set" {
+                format!(
+                    "(SELECT string_agg({}, ',') FROM _{})",
+                    self.param
+                        .as_ref()
+                        .unwrap()
+                        .to_sql(sql_dialect, _srid, _default_set),
+                    self.agg_set.as_ref().unwrap()
+                )
+            } else if eval_agg_fn == "gcat" {
+                format!(
+                    "(SELECT ST_Union({}) FROM _{})",
+                    self.param
+                        .as_ref()
+                        .unwrap()
+                        .to_sql(sql_dialect, _srid, _default_set),
+                    self.agg_set.as_ref().unwrap()
+                )
+            } else {
+                panic!("Evaluator agg function unimplemented: {}", eval_agg_fn);
+            }
         } else {
             panic!("Evaluator must have either a static value or a function call")
         }
@@ -168,10 +197,19 @@ mod tests {
     }
 
     #[test]
-    fn test_parse_agg() {
+    fn test_parse_agg_set() {
         let query = "r.set(t['ref'])";
         let eval = parse(query);
-        assert_eq!(eval.agg_set_call, Some("r".into()));
+        assert_eq!(eval.agg_set, Some("r".into()));
         assert_eq!(eval.param.unwrap().tag_call, Some("ref".into()));
+    }
+
+    #[test]
+    fn test_parse_agg_gcat() {
+        let query = "r.gcat(geom())";
+        let eval = parse(query);
+        assert_eq!(eval.agg_set, Some("r".into()));
+        assert_eq!(eval.fn_agg_call, Some("gcat".into()));
+        assert_eq!(eval.param.unwrap().fn_call, Some("geom".into()));
     }
 }
