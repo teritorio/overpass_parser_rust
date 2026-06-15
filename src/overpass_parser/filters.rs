@@ -20,13 +20,21 @@ pub struct FilterAround {
 #[derive(Derivative)]
 #[derivative(Default)]
 #[derive(Debug, Clone)]
+pub struct Recurse {
+    pub recurse_type: Box<str>,
+    pub set: Option<Box<str>>,
+}
+
+#[derive(Derivative)]
+#[derivative(Default)]
+#[derive(Debug, Clone)]
 pub struct Filter {
     pub bbox: Option<(f64, f64, f64, f64)>,
     pub poly: Option<Vec<(f64, f64)>>,
     pub ids: Option<Vec<i64>>,
     pub area_id: Option<Box<str>>,
     pub around: Option<FilterAround>,
-    pub recurse: Option<Box<str>>,
+    pub recurse: Option<Recurse>,
 }
 
 impl Filter {
@@ -113,7 +121,29 @@ impl Filter {
                     filter.around = Some(around);
                 }
                 Rule::filter_recurse => {
-                    filter.recurse = Some(inner_pair.as_str().into());
+                    let mut recurse = Recurse::default();
+                    for recurse_inner in inner_pair.into_inner() {
+                        match recurse_inner.as_rule() {
+                            Rule::filter_recurse_type => {
+                                recurse.recurse_type = recurse_inner.as_str().into();
+                            }
+                            Rule::ID => {
+                                recurse.set = Some(recurse_inner.as_str().into());
+                            }
+                            _ => {
+                                return Err(pest::error::Error::new_from_span(
+                                    pest::error::ErrorVariant::CustomError {
+                                        message: format!(
+                                            "Invalid rule {:?} for FilterRecurse",
+                                            recurse_inner.as_rule()
+                                        ),
+                                    },
+                                    recurse_inner.as_span(),
+                                ));
+                            }
+                        }
+                    }
+                    filter.recurse = Some(recurse);
                 }
                 _ => {
                     return Err(pest::error::Error::new_from_span(
@@ -307,11 +337,15 @@ FROM
                 clauses: "true".to_string(),
             });
         }
-        if let Some(recurse_type) = &self.recurse {
+        if let Some(recurse) = &self.recurse {
             clauses.push(SubrequestJoin {
                 precompute_set: None,
                 precompute: None,
-                from: Some(Self::recurse_clause(recurse_type, set, default_set)),
+                from: Some(Self::recurse_clause(
+                    &recurse.recurse_type,
+                    set,
+                    recurse.set.as_deref().unwrap_or(default_set),
+                )),
                 clauses: "true".to_string(),
             });
         }
@@ -495,8 +529,8 @@ mod tests {
 
         // recurse filters — use table-prefixed set so object type can be inferred
         assert_eq!(
-            "JOIN _d AS br ON _.osm_type = 'r' AND br.osm_type = 'r' AND array[br.id] <@ osm_base_idx_nodes_members(_.members, 'r')",
-            parse("(br)").to_sql(d, "_", "d", "9999").1.from.unwrap()
+            "JOIN _z AS br ON _.osm_type = 'r' AND br.osm_type = 'r' AND array[br.id] <@ osm_base_idx_nodes_members(_.members, 'r')",
+            parse("(br.z)").to_sql(d, "_", "d", "9999").1.from.unwrap()
         );
         assert_eq!(
             "JOIN _d AS bn ON bn.osm_type = 'n' AND (
