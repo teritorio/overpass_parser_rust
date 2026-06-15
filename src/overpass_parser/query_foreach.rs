@@ -63,22 +63,26 @@ impl Query for QueryForeach {
         srid: &str,
         _default_set: &str,
     ) -> Vec<SubrequestJoin> {
-        let body_sqls = self.body.to_sql(sql_dialect, srid, "input");
+        let input = self.input_set.as_deref().unwrap_or(_default_set);
+        let loop_var = self.loop_var.as_deref().unwrap_or("loop_var");
+        let body_sqls = self.body.to_sql(sql_dialect, srid, loop_var);
         let mut inner = body_sqls
             .last()
             .map(|s| s.trim_end_matches("\n;").trim_end().to_string())
             .unwrap_or_default()
-            .replace(r"WITH", "WITH _input AS (SELECT _input.*),");
+            .replace(
+                r"WITH",
+                format!("WITH _{loop_var} AS (SELECT _{input}.*),").as_str(),
+            );
         inner = Regex::new(r"(?m)^")
             .unwrap()
             .replace_all(&inner, "        ")
             .to_string();
-        let input = self.input_set.as_deref().unwrap_or(_default_set);
         let clause = format!(
             "SELECT
     _body.*
 FROM
-    _{input} AS _input
+    _{input}
     JOIN LATERAL (
 {inner}
     ) AS _body ON true"
@@ -178,9 +182,9 @@ _n AS (
     SELECT
         _body.*
     FROM
-        _a AS _input
+        _a
         JOIN LATERAL (
-            WITH _input AS (SELECT _input.*),
+            WITH _n AS (SELECT _a.*),
             _m AS (
                 SELECT
                     _n.*
@@ -235,9 +239,9 @@ _n AS (
     SELECT
         _body.*
     FROM
-        __ AS _input
+        __
         JOIN LATERAL (
-            WITH _input AS (SELECT _input.*),
+            WITH _n AS (SELECT __.*),
             _m AS (
                 SELECT
                     _n.*

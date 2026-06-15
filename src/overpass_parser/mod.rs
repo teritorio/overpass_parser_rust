@@ -336,15 +336,15 @@ _k AS (
     SELECT
         _body.*
     FROM
-        _127 AS _input
+        _127
         JOIN LATERAL (
-            WITH _input AS (SELECT _input.*),
+            WITH _k AS (SELECT _127.*),
             _r AS (
                 SELECT
                     relation_by_geom.*
                 FROM
                     relation_by_geom
-                    JOIN _input AS bn ON bn.osm_type = 'n' AND (
+                    JOIN _k AS bn ON bn.osm_type = 'n' AND (
                     relation_by_geom.osm_type = 'w' AND array[bn.id] <@ relation_by_geom.nodes OR
                     relation_by_geom.osm_type = 'r' AND array[bn.id] <@ osm_base_idx_nodes_members(relation_by_geom.members, 'n')
                 )
@@ -366,7 +366,7 @@ _k AS (
                     members,
                     geom AS geom
                 FROM
-                    _input
+                    _k
             )
             SELECT * FROM _125
         ) AS _body ON true
