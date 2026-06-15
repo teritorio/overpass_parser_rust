@@ -138,7 +138,10 @@ impl Query for QueryObjects {
             where_clauses.push(sj.clauses);
         }
 
-        let where_clause = format!("WHERE\n    {}", where_clauses.join(" AND\n    "));
+        let mut where_clause = "".to_string();
+        if !where_clauses.is_empty() {
+            where_clause = format!("\nWHERE\n    {}", where_clauses.join(" AND\n    "))
+        }
 
         let mut ret = Vec::new();
         if let Some(r) = pre {
@@ -152,8 +155,7 @@ impl Query for QueryObjects {
                 "SELECT
     {from_table}.*
 FROM
-    {from}
-{where_clause}"
+    {from}{where_clause}"
             ),
         });
         ret
