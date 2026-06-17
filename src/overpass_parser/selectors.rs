@@ -105,7 +105,12 @@ impl Selector {
         if m { Some(vec![&self.key]) } else { None }
     }
 
-    pub fn to_sql(&self, sql_dialect: &(dyn SqlDialect + Send + Sync), table: &str, _srid: &str) -> String {
+    pub fn to_sql(
+        &self,
+        sql_dialect: &(dyn SqlDialect + Send + Sync),
+        table: &str,
+        _srid: &str,
+    ) -> String {
         let key = sql_dialect.hash_exists(table, &self.key);
         if self.operator.is_none() {
             if self.not { format!("NOT {key}") } else { key }
@@ -214,7 +219,10 @@ impl Selectors {
     pub fn from_pest(pair: Pair<Rule>) -> Result<Self, pest::error::Error<Rule>> {
         let mut selectors = Vec::new();
         for inner_pair in pair.into_inner() {
-            selectors.push(Selector::from_pest(inner_pair)?);
+            match Selector::from_pest(inner_pair)  {
+                Ok(selector) => selectors.push(selector),
+                Err(e) => return Err(e),
+            }
         }
         Ok(Selectors { selectors })
     }
@@ -238,7 +246,12 @@ impl Selectors {
         }
     }
 
-    pub fn to_sql(&self, sql_dialect: &(dyn SqlDialect + Send + Sync), table: &str, srid: &str) -> String {
+    pub fn to_sql(
+        &self,
+        sql_dialect: &(dyn SqlDialect + Send + Sync),
+        table: &str,
+        srid: &str,
+    ) -> String {
         self.selectors
             .iter()
             .map(|selector| selector.to_sql(sql_dialect, table, srid))
@@ -371,8 +384,14 @@ mod tests {
     fn test_matches_to_sql() {
         let d = &Postgres::default() as &(dyn SqlDialect + Send + Sync);
 
-        assert_eq!(parse("[\"amenity\"]").to_sql(d, "_", "9999"), "_.tags?'amenity'");
-        assert_eq!(parse("['amenity']").to_sql(d, "_", "9999"), "_.tags?'amenity'");
+        assert_eq!(
+            parse("[\"amenity\"]").to_sql(d, "_", "9999"),
+            "_.tags?'amenity'"
+        );
+        assert_eq!(
+            parse("['amenity']").to_sql(d, "_", "9999"),
+            "_.tags?'amenity'"
+        );
         assert_eq!(
             parse("[shop=florist]").to_sql(d, "_", "9999"),
             "(_.tags?'shop' AND _.tags->>'shop' = 'florist')"
@@ -389,15 +408,24 @@ mod tests {
             parse("[highway=footway][footway=traffic_island]").to_sql(d, "_", "9999"),
             "(_.tags?'highway' AND _.tags->>'highway' = 'footway') AND (_.tags?'footway' AND _.tags->>'footway' = 'traffic_island')"
         );
-        assert_eq!(parse("[!amenity]").to_sql(d, "_", "9999"), "NOT _.tags?'amenity'");
+        assert_eq!(
+            parse("[!amenity]").to_sql(d, "_", "9999"),
+            "NOT _.tags?'amenity'"
+        );
     }
 
     #[test]
     fn test_matches_to_sql_duckdb() {
         let d = &Postgres::default() as &(dyn SqlDialect + Send + Sync);
 
-        assert_eq!(parse("[\"amenity\"]").to_sql(d, "_", "9999"), "_.tags?'amenity'");
-        assert_eq!(parse("['amenity']").to_sql(d, "_", "9999"), "_.tags?'amenity'");
+        assert_eq!(
+            parse("[\"amenity\"]").to_sql(d, "_", "9999"),
+            "_.tags?'amenity'"
+        );
+        assert_eq!(
+            parse("['amenity']").to_sql(d, "_", "9999"),
+            "_.tags?'amenity'"
+        );
         assert_eq!(
             parse("[shop=florist]").to_sql(d, "_", "9999"),
             "(_.tags?'shop' AND _.tags->>'shop' = 'florist')"

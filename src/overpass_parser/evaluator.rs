@@ -56,9 +56,10 @@ impl Evaluator {
                                 evaluator.fn_agg_call =
                                     Some(inner_pair.as_str().to_string().into());
                             }
-                            Rule::eval => {
-                                evaluator.param = Some(Box::new(Evaluator::from_pest(inner_pair)?));
-                            }
+                            Rule::eval => match Evaluator::from_pest(inner_pair) {
+                                Ok(param) => evaluator.param = Some(Box::new(param)),
+                                Err(e) => return Err(e),
+                            },
                             _ => {
                                 return Err(pest::error::Error::new_from_span(
                                     pest::error::ErrorVariant::CustomError {

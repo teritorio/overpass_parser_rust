@@ -39,7 +39,10 @@ impl Query for QueryForeach {
                     );
                 }
                 Rule::subrequest => {
-                    query_foreach.body = Subrequest::from_pest(inner_pair)?;
+                    match Subrequest::from_pest(inner_pair) {
+                        Ok(subrequest) => query_foreach.body = subrequest,
+                        Err(e) => return Err(e),
+                    };
                 }
                 _ => {
                     return Err(pest::error::Error::new_from_span(

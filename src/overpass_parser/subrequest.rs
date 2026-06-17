@@ -43,24 +43,19 @@ impl Query for QueryType {
     fn from_pest(pair: Pair<Rule>) -> Result<Box<Self>, pest::error::Error<Rule>> {
         match pair.as_rule() {
             Rule::query_object => {
-                let query_objects = QueryObjects::from_pest(pair)?;
-                Ok(Box::new(QueryType::QueryObjects(*query_objects)))
+                QueryObjects::from_pest(pair).map(|q| Box::new(QueryType::QueryObjects(*q)))
             }
             Rule::query_union => {
-                let query_union = QueryUnion::from_pest(pair)?;
-                Ok(Box::new(QueryType::QueryUnion(*query_union)))
+                QueryUnion::from_pest(pair).map(|q| Box::new(QueryType::QueryUnion(*q)))
             }
             Rule::query_recurse => {
-                let query_recurse = QueryRecurse::from_pest(pair)?;
-                Ok(Box::new(QueryType::QueryRecurse(*query_recurse)))
+                QueryRecurse::from_pest(pair).map(|q| Box::new(QueryType::QueryRecurse(*q)))
             }
             Rule::query_foreach => {
-                let query_foreach = QueryForeach::from_pest(pair)?;
-                Ok(Box::new(QueryType::QueryForeach(*query_foreach)))
+                QueryForeach::from_pest(pair).map(|q| Box::new(QueryType::QueryForeach(*q)))
             }
             Rule::convert => {
-                let convert = QueryConvert::from_pest(pair)?;
-                Ok(Box::new(QueryType::QueryConvert(*convert)))
+                QueryConvert::from_pest(pair).map(|q| Box::new(QueryType::QueryConvert(*q)))
             }
             _ => Err(pest::error::Error::new_from_span(
                 pest::error::ErrorVariant::CustomError {

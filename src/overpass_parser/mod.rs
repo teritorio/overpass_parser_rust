@@ -38,7 +38,27 @@ mod tests {
     use regex::Regex;
 
     #[test]
-    fn test_to_sql() {
+    fn test_should_fails_1() {
+        let query = "[out:json][timeout:25];
+        dkdkdkdknd,&!!";
+
+        let request = parse_query(query).err();
+        assert!(request.is_some());
+    }
+
+    #[test]
+    fn test_should_fails_2() {
+        let query = "[out:json][timeout:25];
+        (
+            fldfmld;
+        );";
+
+        let request = parse_query(query).err();
+        assert!(request.is_some());
+    }
+
+    #[test]
+    fn test_many_to_sql() {
         let query = "[out:json][timeout:25];
         area(3600166718)->.a;
         (
@@ -263,7 +283,10 @@ _out_k AS (
 SELECT * FROM _out_k
 ;"].join("\n"),
 sql.join("\n"));
+    }
 
+    #[test]
+    fn test_to_sql_1() {
         let query = "[out:json][timeout:25];
         area(3602364330)->.a;
         .a out center meta;
@@ -403,7 +426,10 @@ SELECT * FROM _out_k
 ;"].join("\n"), "_999").to_string(),
             re.replace_all(&sql.join("\n"), "_999").to_string()
         );
+    }
 
+    #[test]
+    fn test_to_sql_2() {
         let query = "[out:json][timeout:25];
         relation[ref=523][network='Cars Régionaux 64 - Pyrénées-Atlantiques'];
         node(r)[highway=bus_stop];

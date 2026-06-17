@@ -46,8 +46,10 @@ impl Query for QueryConvert {
                                         }
                                         Rule::metadata_key => {
                                             if let Some(last) = convert.converts.last_mut() {
-                                                last.source =
-                                                    Some(Evaluator::from_pest(convert_item_pair)?);
+                                                match Evaluator::from_pest(convert_item_pair)  {
+                                                    Ok(eval) => last.source = Some(eval),
+                                                    Err(e) => return Err(e),
+                                                }
                                             } else {
                                                 return Err(pest::error::Error::new_from_span(
                                                     pest::error::ErrorVariant::CustomError {
@@ -61,8 +63,10 @@ impl Query for QueryConvert {
                                         }
                                         Rule::eval => {
                                             if let Some(last) = convert.converts.last_mut() {
-                                                last.source =
-                                                    Some(Evaluator::from_pest(convert_item_pair)?);
+                                                match Evaluator::from_pest(convert_item_pair)  {
+                                                    Ok(eval) => last.source = Some(eval),
+                                                    Err(e) => return Err(e),
+                                                }
                                             } else {
                                                 return Err(pest::error::Error::new_from_span(
                                                     pest::error::ErrorVariant::CustomError {

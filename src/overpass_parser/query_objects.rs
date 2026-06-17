@@ -33,16 +33,16 @@ impl Query for QueryObjects {
                             query_objects.object_type = inner_pair.as_str().into();
                         }
                         Rule::selector => {
-                            query_objects
-                                .selectors
-                                .selectors
-                                .push(Selector::from_pest(inner_pair)?);
+                            match Selector::from_pest(inner_pair)  {
+                                Ok(selector) => query_objects.selectors.selectors.push(selector),
+                                Err(e) => return Err(e),
+                            };
                         }
                         Rule::filter => {
-                            query_objects
-                                .filters
-                                .filters
-                                .push(Filter::from_pest(inner_pair)?);
+                            match Filter::from_pest(inner_pair)  {
+                                Ok(filter) => query_objects.filters.filters.push(filter),
+                                Err(e) => return Err(e),
+                            };
                         }
                         Rule::ID => {
                             query_objects.set = Some(inner_pair.as_str().into());
