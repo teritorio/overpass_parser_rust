@@ -106,8 +106,7 @@ impl Out {
     'geometry', CASE osm_type
         WHEN 'w' THEN ";
 
-            let w = if st_dump_points.is_some() {
-                let st_dump_points = st_dump_points.unwrap();
+            let w = if let Some(st_dump_points) = st_dump_points {
                 format!(
                     "(SELECT \
 {jsonb_agg}({json_build_object}(\

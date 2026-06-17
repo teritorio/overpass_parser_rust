@@ -12,8 +12,8 @@ pub mod postgres {
 
     impl SqlDialect for Postgres {
         fn escape_literal(&self, string: &str) -> String {
-            if self.postgres_escape_literal.is_some() {
-                (self.postgres_escape_literal.as_ref().unwrap())(string)
+            if let Some(postgres_escape_literal) = self.postgres_escape_literal.as_ref() {
+                postgres_escape_literal(string)
             } else {
                 format!("'{}'", string.replace('\'', "''"))
             }

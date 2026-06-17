@@ -102,8 +102,8 @@ impl Evaluator {
         _srid: &str,
         _default_set: &str,
     ) -> String {
-        if self.static_value.is_some() {
-            sql_dialect.escape_literal(self.static_value.as_ref().unwrap())
+        if let Some(static_value) = self.static_value.as_ref() {
+            sql_dialect.escape_literal(static_value)
         } else if let Some(fn_call) = &self.fn_call {
             let mut name = fn_call.as_ref();
             if name == "type" {
@@ -116,29 +116,22 @@ impl Evaluator {
                 name = "ST_X(ST_PointOnSurface(geom))"
             }
             name.to_string()
-        } else if self.tag_call.is_some() {
-            format!(
-                "tags ->> {}",
-                sql_dialect.escape_literal(self.tag_call.as_ref().unwrap())
-            )
-        } else if self.fn_agg_call.is_some() && self.param.is_some() {
-            let eval_agg_fn = &**self.fn_agg_call.as_ref().unwrap();
+        } else if let Some(tag_call) = self.tag_call.as_ref() {
+            format!("tags ->> {}", sql_dialect.escape_literal(tag_call))
+        } else if let Some(fn_agg_call) = self.fn_agg_call.as_ref()
+            && let Some(param) = self.param.as_ref()
+        {
+            let eval_agg_fn = fn_agg_call.as_ref();
             if eval_agg_fn == "set" {
                 format!(
                     "(SELECT string_agg({}, ',') FROM _{})",
-                    self.param
-                        .as_ref()
-                        .unwrap()
-                        .to_sql(sql_dialect, _srid, _default_set),
+                    param.to_sql(sql_dialect, _srid, _default_set),
                     self.agg_set.as_ref().unwrap()
                 )
             } else if eval_agg_fn == "gcat" {
                 format!(
                     "(SELECT ST_Union({}) FROM _{})",
-                    self.param
-                        .as_ref()
-                        .unwrap()
-                        .to_sql(sql_dialect, _srid, _default_set),
+                    param.to_sql(sql_dialect, _srid, _default_set),
                     self.agg_set.as_ref().unwrap()
                 )
             } else {

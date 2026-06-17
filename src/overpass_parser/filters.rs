@@ -277,14 +277,13 @@ FROM
         set: &str,
     ) -> String {
         let mut role_sql = "".to_string();
-        if role.is_some() {
-            let role = role.unwrap();
-            if !role.is_empty() {
-                role_sql = format!(
-                    " AND jsonb_build_array(jsonb_build_object('type', {set}.osm_type, 'ref', {set}.id, {}, {role})) <@ {set}.members",
-                    sql_dialect.escape_literal(role)
-                );
-            }
+        if let Some(role) = role
+            && !role.is_empty()
+        {
+            role_sql = format!(
+                " AND jsonb_build_array(jsonb_build_object('type', {set}.osm_type, 'ref', {set}.id, {}, {role})) <@ {set}.members",
+                sql_dialect.escape_literal(role)
+            );
         }
         role_sql
     }
@@ -304,11 +303,10 @@ FROM
             // forward from relations: select elements that are members of relations in the input set
             "r" => {
                 let mut role_sql = "".to_string();
-                if role.is_some() {
-                    let role = role.unwrap();
-                    if !role.is_empty() {
-                        role_sql = format!(" AND m.role = {}", sql_dialect.escape_literal(role));
-                    }
+                if let Some(role) = role
+                    && !role.is_empty()
+                {
+                    role_sql = format!(" AND m.role = {}", sql_dialect.escape_literal(role));
                 }
                 format!(
                     "JOIN _{default_set} AS r ON r.osm_type = 'r'
@@ -434,7 +432,7 @@ impl Filters {
     pub fn from_pest(pair: Pair<Rule>) -> Result<Self, pest::error::Error<Rule>> {
         let mut filters = Vec::new();
         for inner_pair in pair.into_inner() {
-            match Filter::from_pest(inner_pair)  {
+            match Filter::from_pest(inner_pair) {
                 Ok(filter) => filters.push(filter),
                 Err(e) => return Err(e),
             }

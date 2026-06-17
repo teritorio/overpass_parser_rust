@@ -58,10 +58,10 @@ impl Query for QueryRecurse {
         _srid: &str,
         default_set: &str,
     ) -> Vec<SubrequestJoin> {
-        let from = if self.set.is_none() {
-            default_set
+        let from = if let Some(set) = self.set.as_ref() {
+            set
         } else {
-            self.set.as_ref().unwrap()
+            default_set
         };
 
         vec!(SubrequestJoin{
