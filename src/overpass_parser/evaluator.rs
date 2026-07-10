@@ -124,7 +124,7 @@ impl Evaluator {
             let eval_agg_fn = fn_agg_call.as_ref();
             if eval_agg_fn == "set" {
                 format!(
-                    "(SELECT string_agg({}, ',') FROM _{})",
+                    "(SELECT string_agg(DISTINCT {}, ';') FROM _{})",
                     param.to_sql(sql_dialect, _srid, _default_set),
                     self.agg_set.as_ref().unwrap()
                 )

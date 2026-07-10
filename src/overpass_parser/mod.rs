@@ -379,7 +379,7 @@ _k AS (
             ),
             _125 AS (
                 SELECT
-                    tags - 'highway' || jsonb_build_object('osm_type', osm_type) || jsonb_build_object('route_ref', (SELECT string_agg(tags ->> 'ref', ',') FROM _r)) AS tags,
+                    tags - 'highway' || jsonb_build_object('osm_type', osm_type) || jsonb_build_object('route_ref', (SELECT string_agg(DISTINCT tags ->> 'ref', ';') FROM _r)) AS tags,
                     changeset AS changeset,
                     created AS created,
                     geom AS geom,
