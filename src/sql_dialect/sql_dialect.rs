@@ -13,6 +13,8 @@ pub trait SqlDialect: Send + Sync {
 
     fn id_in_list(&self, table: &str, field: &str, values: &Vec<i64>) -> String;
 
+    fn tags_index_filter(&self, table: &str) -> String;
+
     fn hash_exists(&self, table: &str, key: &str) -> String;
 
     fn hash_get(&self, table: &str, key: &str) -> String;

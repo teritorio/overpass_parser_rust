@@ -447,6 +447,7 @@ mod tests {
 
         let d = &Postgres {
             postgres_escape_literal: Some(Box::new(|s| format!("_{s}_"))),
+            ..Default::default()
         } as &(dyn SqlDialect + Send + Sync);
         assert_eq!(
             parse(r#"[name="l'l"]"#).to_sql(d, "_", "9999"),

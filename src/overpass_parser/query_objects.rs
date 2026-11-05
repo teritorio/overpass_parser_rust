@@ -116,6 +116,7 @@ impl Query for QueryObjects {
         }
 
         if !self.selectors.selectors.is_empty() {
+            where_clauses.push(sql_dialect.tags_index_filter(from_table.as_str()));
             where_clauses.push(
                 self.selectors
                     .to_sql(sql_dialect, from_table.as_str(), srid),
@@ -205,6 +206,7 @@ FROM
     _a
 WHERE
     _a.osm_type = 'n' AND
+    _a.tags != '{}'::jsonb AND
     (_a.tags?'a' AND _a.tags->>'a' = 'b') AND
     ST_Intersects(
         ST_Transform(ST_Envelope('SRID=4326;LINESTRING(2 1, 4 3)'::geometry), 9999),

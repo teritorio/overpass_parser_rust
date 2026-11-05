@@ -58,6 +58,10 @@ SELECT split_part(feature_id, '/', 2)::bigint + CASE feature_id[1] WHEN 'r' THEN
 CREATE OR REPLACE TEMP VIEW area_by_id AS SELECT * FROM area_by_geom;
 ```
 
+### Known limitations
+
+- Generated SQL will not return objects with missing tags when using negated filters only (e.g., nwr[!highway]).
+
 ### Cli
 
 ```sh

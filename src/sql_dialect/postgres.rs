@@ -7,6 +7,8 @@ pub mod postgres {
     #[derivative(Default)]
     // #[derive(Debug)]
     pub struct Postgres {
+        pub empty_tags_as_null: bool,
+
         pub postgres_escape_literal: Option<Box<dyn Fn(&str) -> String + Send + Sync>>,
     }
 
@@ -44,6 +46,14 @@ pub mod postgres {
                     .collect::<Vec<String>>()
                     .join(", ")
             )
+        }
+
+        fn tags_index_filter(&self, table: &str) -> String {
+            if self.empty_tags_as_null {
+                format!("{table}.tags IS NOT NULL")
+            } else {
+                format!("{table}.tags != '{{}}'::jsonb")
+            }
         }
 
         fn hash_exists(&self, table: &str, key: &str) -> String {

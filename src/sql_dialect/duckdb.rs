@@ -61,6 +61,10 @@ pub mod duckdb {
             format!("({sql})")
         }
 
+        fn tags_index_filter(&self, table: &str) -> String {
+            format!("{table}.tags != MAP {{}}")
+        }
+
         fn hash_exists(&self, table: &str, key: &str) -> String {
             format!("({table}.tags->>{}) IS NOT NULL", self.escape_literal(key))
         }

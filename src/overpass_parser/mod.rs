@@ -97,6 +97,7 @@ _k AS (
         JOIN _poly_11689077968748950118 ON true
     JOIN _a ON true
     WHERE
+        nwr_by_geom.tags != '{}'::jsonb AND
         (nwr_by_geom.tags?'a' AND nwr_by_geom.tags->>'a' = 'Ñ''') AND (nwr_by_geom.tags?'b' AND nwr_by_geom.tags->>'b' = '\"') AND
         ST_Intersects(
             _poly_11689077968748950118.geom,
@@ -114,6 +115,7 @@ _k AS (
         nwr_by_geom
         JOIN _a ON true
     WHERE
+        nwr_by_geom.tags != '{}'::jsonb AND
         nwr_by_geom.tags?'c' AND
         ST_Intersects(
             _a.geom,
@@ -212,6 +214,7 @@ _k AS (
     FROM
         nwr_by_geom
     WHERE
+        nwr_by_geom.tags != MAP {} AND
         ((nwr_by_geom.tags->>'a') IS NOT NULL AND (nwr_by_geom.tags->>'a') = 'Ñ''') AND ((nwr_by_geom.tags->>'b') IS NOT NULL AND (nwr_by_geom.tags->>'b') = '\"') AND
         nwr_by_geom.bbox.xmin <= getvariable('_poly_17221393697116889690_bbox').xmax AND
         nwr_by_geom.bbox.xmax >= getvariable('_poly_17221393697116889690_bbox').xmin AND
@@ -236,6 +239,7 @@ _k AS (
     FROM
         nwr_by_geom
     WHERE
+        nwr_by_geom.tags != MAP {} AND
         (nwr_by_geom.tags->>'c') IS NOT NULL AND
         nwr_by_geom.bbox.xmin <= getvariable('_a_bbox').xmax AND
         nwr_by_geom.bbox.xmax >= getvariable('_a_bbox').xmin AND
@@ -351,6 +355,7 @@ _125 AS (
         nwr_by_geom
         JOIN _a ON true
     WHERE
+        nwr_by_geom.tags != '{}'::jsonb AND
         (nwr_by_geom.tags?'highway' AND nwr_by_geom.tags->>'highway' = 'bus_stop') AND (nwr_by_geom.tags?'operator' AND nwr_by_geom.tags->>'operator' = 'Citalis') AND
         ST_Intersects(
             _a.geom,
@@ -452,6 +457,7 @@ _133 AS (
         relation_by_geom
     WHERE
         relation_by_geom.osm_type = 'r' AND
+        relation_by_geom.tags != '{}'::jsonb AND
         (relation_by_geom.tags?'ref' AND relation_by_geom.tags->>'ref' = '523') AND (relation_by_geom.tags?'network' AND relation_by_geom.tags->>'network' = 'Cars Régionaux 64 - Pyrénées-Atlantiques')
 ),
 _999 AS (
@@ -463,6 +469,7 @@ _999 AS (
         JOIN LATERAL jsonb_to_recordset(r.members) AS m(type text, ref bigint, role text) ON m.type = node_by_geom.osm_type AND m.ref = node_by_geom.id
     WHERE
         node_by_geom.osm_type = 'n' AND
+        node_by_geom.tags != '{}'::jsonb AND
         (node_by_geom.tags?'highway' AND node_by_geom.tags->>'highway' = 'bus_stop') AND
         true
 ),
