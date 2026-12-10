@@ -67,7 +67,17 @@ impl Query for QueryUnion {
                             .into(),
                     );
                 }
-                _ => panic!("Unexpected rule in QueryUnion: {:?}", inner_pair.as_rule()),
+                _ => {
+                    return Err(pest::error::Error::new_from_span(
+                        pest::error::ErrorVariant::CustomError {
+                            message: format!(
+                                "Unexpected rule in QueryUnion: {:?}",
+                                inner_pair.as_rule()
+                            ),
+                        },
+                        inner_pair.as_span(),
+                    ));
+                }
             }
         }
         Ok(Box::new(query_union))
