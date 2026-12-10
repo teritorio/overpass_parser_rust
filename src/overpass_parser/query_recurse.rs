@@ -64,7 +64,7 @@ impl Query for QueryRecurse {
             default_set
         };
 
-        vec!(SubrequestJoin{
+        vec![SubrequestJoin{
             precompute_set: None,
             precompute: None,
             from: None,
@@ -103,7 +103,7 @@ FROM
 WHERE
     relation.osm_type = 'r'"
            )
-        })
+        }]
     }
 }
 

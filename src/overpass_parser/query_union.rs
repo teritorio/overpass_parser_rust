@@ -45,11 +45,11 @@ impl Query for QueryUnion {
             match inner_pair.as_rule() {
                 Rule::query_sequence => {
                     for query in inner_pair.into_inner() {
-                        match QueryType::from_pest(query) {
-                            Ok(query_type) => query_union
-                                .queries
-                                .push(Box::new((operation.clone(), *query_type))),
-                            Err(e) => return Err(e),
+                        {
+                            let query_type = QueryType::from_pest(query)?;
+                            query_union
+                        .queries
+                        .push(Box::new((operation.clone(), *query_type)))
                         }
                     }
                     operation = Operation::Union;

@@ -27,9 +27,9 @@ impl Request {
                         .map(|p| p.as_str().parse::<u32>().ok().unwrap());
                 }
                 Rule::subrequest => {
-                    match Subrequest::from_pest(inner) {
-                        Ok(subrequest) => request.subrequest = subrequest,
-                        Err(e) => return Err(e),
+                    {
+                        let subrequest = Subrequest::from_pest(inner)?;
+                        request.subrequest = subrequest
                     };
                 }
                 _ => {

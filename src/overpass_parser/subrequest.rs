@@ -114,17 +114,17 @@ impl Subrequest {
             match inner.as_rule() {
                 Rule::query_sequence => {
                     for query in inner.into_inner() {
-                        match QueryType::from_pest(query) {
-                            Ok(query_type) => subrequest
-                                .queries
-                                .push(Box::new(SubrequestType::QueryType(*query_type))),
-                            Err(e) => return Err(e),
+                        {
+                            let query_type = QueryType::from_pest(query)?;
+                            subrequest
+                        .queries
+                        .push(Box::new(SubrequestType::QueryType(*query_type)))
                         }
                     }
                 }
-                Rule::out => match Out::from_pest(inner) {
-                    Ok(out) => subrequest.queries.push(Box::new(SubrequestType::Out(out))),
-                    Err(e) => return Err(e),
+                Rule::out => {
+                    let out = Out::from_pest(inner)?;
+                    subrequest.queries.push(Box::new(SubrequestType::Out(out)))
                 },
                 _ => {
                     return Err(pest::error::Error::new_from_span(

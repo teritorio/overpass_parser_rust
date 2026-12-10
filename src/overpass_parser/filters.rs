@@ -432,9 +432,9 @@ impl Filters {
     pub fn from_pest(pair: Pair<Rule>) -> Result<Self, pest::error::Error<Rule>> {
         let mut filters = Vec::new();
         for inner_pair in pair.into_inner() {
-            match Filter::from_pest(inner_pair) {
-                Ok(filter) => filters.push(filter),
-                Err(e) => return Err(e),
+            {
+                let filter = Filter::from_pest(inner_pair)?;
+                filters.push(filter)
             }
         }
         Ok(Filters { filters })

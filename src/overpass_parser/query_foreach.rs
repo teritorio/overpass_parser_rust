@@ -39,9 +39,9 @@ impl Query for QueryForeach {
                     );
                 }
                 Rule::subrequest => {
-                    match Subrequest::from_pest(inner_pair) {
-                        Ok(subrequest) => query_foreach.body = subrequest,
-                        Err(e) => return Err(e),
+                    {
+                        let subrequest = Subrequest::from_pest(inner_pair)?;
+                        query_foreach.body = subrequest
                     };
                 }
                 _ => {

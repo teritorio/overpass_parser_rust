@@ -219,9 +219,9 @@ impl Selectors {
     pub fn from_pest(pair: Pair<Rule>) -> Result<Self, pest::error::Error<Rule>> {
         let mut selectors = Vec::new();
         for inner_pair in pair.into_inner() {
-            match Selector::from_pest(inner_pair)  {
-                Ok(selector) => selectors.push(selector),
-                Err(e) => return Err(e),
+            {
+                let selector = Selector::from_pest(inner_pair)?;
+                selectors.push(selector)
             }
         }
         Ok(Selectors { selectors })
