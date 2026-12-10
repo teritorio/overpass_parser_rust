@@ -4,6 +4,7 @@ use derivative::Derivative;
 use regex::Regex;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
+use strum_macros::EnumString;
 
 use crate::overpass_parser::selectors::Selector;
 use crate::sql_dialect::sql_dialect::SqlDialect;
@@ -18,11 +19,20 @@ pub struct FilterAround {
     pub radius: f64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, EnumString)]
+#[strum(serialize_all = "lowercase", ascii_case_insensitive)]
+pub enum RecurseType {
+    W,
+    R,
+    Bn,
+    Bw,
+    Br,
+}
+
 #[derive(Derivative)]
-#[derivative(Default)]
 #[derive(Debug, Clone)]
 pub struct Recurse {
-    pub recurse_type: Box<str>,
+    pub recurse_type: RecurseType,
     pub set: Option<Box<str>>,
     pub role: Option<Box<str>>,
 }
@@ -140,17 +150,28 @@ impl Filter {
                     filter.around = Some(around);
                 }
                 Rule::filter_recurse => {
-                    let mut recurse = Recurse::default();
-                    for recurse_inner in inner_pair.into_inner() {
+                    let mut recurse_type: RecurseType = RecurseType::W;
+                    let mut set: Option<Box<str>> = None;
+                    let mut role: Option<Box<str>> = None;
+                    for recurse_inner in inner_pair.clone().into_inner() {
                         match recurse_inner.as_rule() {
                             Rule::filter_recurse_type => {
-                                recurse.recurse_type = recurse_inner.as_str().into();
+                                recurse_type =
+                                    recurse_inner
+                                        .as_str()
+                                        .parse()
+                                        .map_err(|e| pest::error::Error::new_from_span(
+                                            pest::error::ErrorVariant::CustomError {
+                                                message: format!("Invalid or Not Implemented recurse type {}: {}", inner_pair.as_str(), e),
+                                            },
+                                            inner_pair.as_span(),
+                                        ))?;
                             }
                             Rule::ID => {
-                                recurse.set = Some(recurse_inner.as_str().into());
+                                set = Some(recurse_inner.as_str().into());
                             }
                             Rule::key => {
-                                recurse.role =
+                                role =
                                     Some(Selector::unquote(recurse_inner.as_str()).into());
                             }
                             _ => {
@@ -166,7 +187,11 @@ impl Filter {
                             }
                         }
                     }
-                    filter.recurse = Some(recurse);
+                    filter.recurse = Some(Recurse {
+                        recurse_type,
+                        set,
+                        role,
+                    });
                 }
                 _ => {
                     return Err(pest::error::Error::new_from_span(
@@ -307,18 +332,18 @@ FROM
 
     fn recurse_clause(
         sql_dialect: &(dyn SqlDialect + Send + Sync),
-        recurse_type: &str,
+        recurse_type: &RecurseType,
         role: Option<&str>,
         set: &str,
         default_set: &str,
     ) -> String {
         match recurse_type {
             // forward from ways: select nodes that are members of ways in the input set
-            "w" => format!(
+            RecurseType::W => format!(
                 "JOIN _{default_set} AS w ON w.osm_type = 'w' AND {set}.osm_type = 'n' AND array[{set}.id] <@ w.nodes"
             ),
             // forward from relations: select elements that are members of relations in the input set
-            "r" => {
+            RecurseType::R => {
                 let mut role_sql = "".to_string();
                 if let Some(role) = role
                     && !role.is_empty()
@@ -331,7 +356,7 @@ FROM
                 )
             }
             // backward from nodes: select ways/relations that contain nodes from the input set
-            "bn" => format!(
+            RecurseType::Bn => format!(
                 "JOIN _{default_set} AS bn ON bn.osm_type = 'n' AND (
     {set}.osm_type = 'w' AND array[bn.id] <@ {set}.nodes OR
     {set}.osm_type = 'r' AND array[bn.id] <@ osm_base_idx_nodes_members({set}.members, 'n'){}
@@ -339,18 +364,17 @@ FROM
                 Self::role_sql(sql_dialect, role, set)
             ),
             // backward from ways: select relations that contain ways from the input set
-            "bw" => format!(
+            RecurseType::Bw => format!(
                 "JOIN _{default_set} AS bw ON {set}.osm_type = 'w' AND bw.osm_type = 'r' AND array[bw.id] <@ osm_base_idx_nodes_members({set}.members, 'w'){}",
                 Self::role_sql(sql_dialect, role, set)
             ),
             // backward from relations: select relations that contain relations from the input set
-            "br" => {
+            RecurseType::Br => {
                 format!(
                     "JOIN _{default_set} AS br ON {set}.osm_type = 'r' AND br.osm_type = 'r' AND array[br.id] <@ osm_base_idx_nodes_members({set}.members, 'r'){}",
                     Self::role_sql(sql_dialect, role, set)
                 )
             }
-            _ => panic!("Invalid or Not Implemented recurse type: {recurse_type}"),
         }
     }
 
