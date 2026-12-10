@@ -2,11 +2,36 @@ use pest::iterators::Pair;
 use regex::Regex;
 
 use derivative::Derivative;
+use strum_macros::EnumString;
 
 use crate::sql_dialect::sql_dialect::SqlDialect;
 use std::collections::HashMap;
 
 use super::Rule;
+
+#[derive(Debug, Clone, Copy, PartialEq, EnumString)]
+#[strum(serialize_all = "lowercase", ascii_case_insensitive)]
+pub enum Operator {
+    #[strum(serialize = "=")]
+    Eq,
+    #[strum(serialize = "!=")]
+    Neq,
+    #[strum(serialize = "~")]
+    Regex,
+    #[strum(serialize = "!~")]
+    NotRegex,
+}
+
+impl Operator {
+    pub const fn as_str(&self) -> &'static str {
+        match self {
+            Self::Eq => "=",
+            Self::Neq => "!=",
+            Self::Regex => "~",
+            Self::NotRegex => "!~",
+        }
+    }
+}
 
 #[derive(Derivative)]
 #[derivative(Default)]
@@ -15,7 +40,7 @@ pub struct Selector {
     #[derivative(Default(value = "false"))]
     pub not: bool,
     pub key: Box<str>,
-    pub operator: Option<Box<str>>,
+    pub operator: Option<Operator>,
     pub value: Option<Box<str>>,
     pub value_regex: Option<Regex>,
 }
@@ -42,12 +67,21 @@ impl Selector {
                     selector.key = Self::unquote(inner_pair.as_str()).into();
                 }
                 Rule::operator => {
-                    selector.operator = Some(inner_pair.as_str().into());
+                    selector.operator = Some(
+                    inner_pair
+                        .as_str()
+                        .parse()
+                        .map_err(|e| pest::error::Error::new_from_span(
+                            pest::error::ErrorVariant::CustomError {
+                                message: format!("Unknown operator {}: {}", inner_pair.as_str(), e),
+                            },
+                            inner_pair.as_span(),
+                        ))?);
                 }
                 Rule::value => {
                     let value = Self::unquote(inner_pair.as_str());
-                    let operator = selector.operator.as_deref().unwrap();
-                    if operator == "~" || operator == "!~" {
+                    let operator = selector.operator.unwrap();
+                    if operator == Operator::Regex || operator == Operator::NotRegex {
                         selector.value_regex = Regex::new(value).ok();
                     } else {
                         selector.value = Some(value.into());
@@ -84,20 +118,20 @@ impl Selector {
             false
         } else {
             let value = tags[self.key.as_ref()];
-            let operator = self.operator.as_deref().unwrap();
+            let operator = self.operator.unwrap();
             if self.value.is_some() {
                 let self_value = self.value.as_deref().unwrap();
                 match operator {
-                    "=" => value == self_value,
-                    "!=" => value != self_value,
-                    _ => panic!("unknow operator {:?}", self.operator),
+                    Operator::Eq => value == self_value,
+                    Operator::Neq => value != self_value,
+                    _ => panic!("Unsupported operator {:?} here", self.operator),
                 }
             } else {
                 let self_value = self.value_regex.clone().unwrap();
                 match operator {
-                    "~" => self_value.is_match(value),
-                    "!~" => self_value.is_match(value),
-                    _ => panic!("unknow operator {self:?}"),
+                    Operator::Regex => self_value.is_match(value),
+                    Operator::NotRegex => self_value.is_match(value),
+                    _ => panic!("Unsupported operator {:?} here", self.operator),
                 }
             }
         };
@@ -115,7 +149,7 @@ impl Selector {
         if self.operator.is_none() {
             if self.not { format!("NOT {key}") } else { key }
         } else {
-            let op = self.operator.as_deref().unwrap();
+            let op = self.operator.unwrap();
             let value = match self.value.as_deref() {
                 Some(value) => sql_dialect.escape_literal(value),
                 None => match self.value_regex.as_ref() {
@@ -124,7 +158,7 @@ impl Selector {
                 },
             };
             match op {
-                "=" => {
+                Operator::Eq => {
                     if value.is_empty() {
                         format!("NOT {key}")
                     } else {
@@ -136,7 +170,7 @@ impl Selector {
                         )
                     }
                 }
-                "!=" => {
+                Operator::Neq => {
                     format!(
                         "(NOT {} OR {} != {})",
                         key,
@@ -144,7 +178,7 @@ impl Selector {
                         value
                     )
                 }
-                "~" => {
+                Operator::Regex => {
                     format!(
                         "({} AND {} ~ {})",
                         key,
@@ -152,19 +186,12 @@ impl Selector {
                         value
                     )
                 }
-                "!~" => {
+                Operator::NotRegex => {
                     format!(
                         "(NOT {} OR {} !~ {})",
                         key,
                         sql_dialect.hash_get(table, &self.key),
                         value
-                    )
-                }
-                _ => {
-                    panic!(
-                        "Unsupported operator '{}' for key '{}'",
-                        self.operator.as_deref().unwrap_or(""),
-                        self.key
                     )
                 }
             }
@@ -191,7 +218,7 @@ impl Selector {
         s.push('[');
         if let Some(op) = &self.operator {
             s.push_str(self.overpass_quote(&self.key).as_str());
-            s.push_str(op);
+            s.push_str(op.as_str());
             if let Some(value) = &self.value {
                 s.push_str(self.overpass_quote(value).as_str());
             } else if let Some(regex) = &self.value_regex {
