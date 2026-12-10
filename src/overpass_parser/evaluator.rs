@@ -1,9 +1,17 @@
 use derivative::Derivative;
 use pest::iterators::Pair;
+use strum_macros::EnumString;
 
 use crate::{overpass_parser::selectors::Selector, sql_dialect::sql_dialect::SqlDialect};
 
 use super::Rule;
+
+#[derive(Debug, Clone, Copy, PartialEq, EnumString)]
+#[strum(serialize_all = "lowercase", ascii_case_insensitive)]
+pub enum AggFn {
+    Set,
+    Gcat,
+}
 
 #[derive(Derivative)]
 #[derivative(Default)]
@@ -12,7 +20,7 @@ pub struct Evaluator {
     pub fn_call: Option<Box<str>>,
 
     pub agg_set: Option<Box<str>>,
-    pub fn_agg_call: Option<Box<str>>,
+    pub fn_agg_call: Option<AggFn>,
 
     pub param: Option<Box<Evaluator>>,
 
@@ -53,8 +61,16 @@ impl Evaluator {
                                 evaluator.agg_set = Some(inner_pair.as_str().into());
                             }
                             Rule::eval_agg_fn => {
-                                evaluator.fn_agg_call =
-                                    Some(inner_pair.as_str().to_string().into());
+                                evaluator.fn_agg_call = Some(
+                                    inner_pair
+                                        .as_str()
+                                        .parse()
+                                        .map_err(|e| pest::error::Error::new_from_span(
+                                            pest::error::ErrorVariant::CustomError {
+                                                message: format!("Evaluator agg function unimplemented {}: {}", inner_pair.as_str(), e),
+                                            },
+                                            inner_pair.as_span(),
+                                        ))?);
                             }
                             Rule::eval => {
                                 let param = Evaluator::from_pest(inner_pair)?;
@@ -121,21 +137,21 @@ impl Evaluator {
         } else if let Some(fn_agg_call) = self.fn_agg_call.as_ref()
             && let Some(param) = self.param.as_ref()
         {
-            let eval_agg_fn = fn_agg_call.as_ref();
-            if eval_agg_fn == "set" {
-                format!(
-                    "(SELECT string_agg(DISTINCT {}, ';') FROM _{})",
-                    param.to_sql(sql_dialect, _srid, _default_set),
-                    self.agg_set.as_ref().unwrap()
-                )
-            } else if eval_agg_fn == "gcat" {
-                format!(
-                    "(SELECT ST_Union({}) FROM _{})",
-                    param.to_sql(sql_dialect, _srid, _default_set),
-                    self.agg_set.as_ref().unwrap()
-                )
-            } else {
-                panic!("Evaluator agg function unimplemented: {}", eval_agg_fn);
+            match fn_agg_call {
+                AggFn::Set => {
+                    format!(
+                        "(SELECT string_agg(DISTINCT {}, ';') FROM _{})",
+                        param.to_sql(sql_dialect, _srid, _default_set),
+                        self.agg_set.as_ref().unwrap()
+                    )
+                }
+                AggFn::Gcat => {
+                    format!(
+                        "(SELECT ST_Union({}) FROM _{})",
+                        param.to_sql(sql_dialect, _srid, _default_set),
+                        self.agg_set.as_ref().unwrap()
+                    )
+                }
             }
         } else {
             panic!("Evaluator must have either a static value or a function call")
@@ -203,7 +219,7 @@ mod tests {
         let query = "r.gcat(geom())";
         let eval = parse(query);
         assert_eq!(eval.agg_set, Some("r".into()));
-        assert_eq!(eval.fn_agg_call, Some("gcat".into()));
+        assert_eq!(eval.fn_agg_call, Some(AggFn::Gcat));
         assert_eq!(eval.param.unwrap().fn_call, Some("geom".into()));
     }
 }
