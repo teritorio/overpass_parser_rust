@@ -55,21 +55,38 @@ impl Filter {
                     }
                 }
                 Rule::filter_poly => {
-                    let a = inner_pair.into_inner().next().unwrap().as_str();
+                    let a = inner_pair.clone().into_inner().next().unwrap().as_str();
                     let points: Vec<(f64, f64)> = Regex::new(r"\s+")
                         .unwrap()
                         .split(&(a[1..a.len() - 1]))
-                        .map(|s| s.parse::<f64>().ok().unwrap())
+                        .map(|s| s.parse::<f64>())
+                        .collect::<Result<Vec<f64>, _>>()
+                        .map_err(|e| {
+                            pest::error::Error::new_from_span(
+                                pest::error::ErrorVariant::CustomError {
+                                    message: format!("Invalid value in poly filter: {}", e),
+                                },
+                                inner_pair.as_span(),
+                            )
+                        })?
+                        .into_iter()
                         .collect::<Vec<f64>>()
                         .chunks(2)
                         .map(|chunk| {
                             if chunk.len() == 2 {
-                                (chunk[0], chunk[1])
+                                Ok((chunk[0], chunk[1]))
                             } else {
-                                panic!("Invalid point in poly filter: {chunk:?}");
+                                Err(pest::error::Error::new_from_span(
+                                    pest::error::ErrorVariant::CustomError {
+                                        message: format!("Invalid point in poly filter: {chunk:?}"),
+                                    },
+                                    inner_pair.as_span(),
+                                ))
                             }
                         })
-                        .collect::<Vec<(f64, f64)>>();
+                        .collect::<Result<Vec<_>, _>>()?
+                        .into_iter()
+                        .collect();
                     filter.poly = Some(points);
                 }
                 Rule::filter_osm_id => {
